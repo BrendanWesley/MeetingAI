@@ -1,4 +1,6 @@
-export function analyzeMeeting(req, res) {
+import { analyzeTranscript, AnalysisError } from '../services/geminiService.js'
+
+export async function analyzeMeeting(req, res) {
   const { meetingTitle, transcript } = req.body ?? {}
 
   if (typeof transcript !== 'string' || !transcript.trim()) {
@@ -16,10 +18,13 @@ export function analyzeMeeting(req, res) {
   let wordCount = 0
   while (word.test(transcript)) wordCount++
 
-  res.json({
-    success: true,
-    message: 'Transcript received successfully.',
-    wordCount,
-    characterCount: transcript.length,
-  })
+  try {
+    const analysis = await analyzeTranscript(transcript)
+    res.json({ success: true, wordCount, characterCount: transcript.length, analysis })
+  } catch (error) {
+    if (error instanceof AnalysisError) {
+      return res.status(error.status).json({ success: false, message: error.message })
+    }
+    throw error
+  }
 }
