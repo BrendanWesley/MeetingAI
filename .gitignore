@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Environment variables and API keys
+.env
+.env.*
+!.env.example
+
+# Build files
+dist/
+build/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# Editor settings
+.vscode/
+
+# Uploaded documents
+uploads/
