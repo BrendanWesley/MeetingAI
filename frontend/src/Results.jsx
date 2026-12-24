@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, ArrowDown, Plus, Sparkles, CircleCheck, ListChecks,
+  CircleAlert, ArrowLeft, ArrowDown, Plus, Sparkles, CircleCheck, ListChecks,
   CircleHelp, FileText, ChevronDown, Quote,
 } from 'lucide-react'
 import './results.css'
@@ -13,28 +13,35 @@ function Heading({ icon: Icon, title, count, tone = 'active' }) {
   </h3>
 }
 
-function EvidenceButton({ open, toggle }) {
+function EvidenceButton({ item, open, toggle }) {
+  if (!item.evidenceVerified) {
+    return <span className="muted inline-flex items-center gap-1.5 text-xs">
+      <CircleAlert size={15} className="text-amber-600"/>Evidence unverified
+    </span>
+  }
   return <button className="report-link" aria-expanded={open} onClick={toggle}>
     <Quote size={14}/>{open ? 'Hide' : 'View'} Evidence
     <ChevronDown size={14} className={open ? 'rotate-180' : ''}/>
   </button>
 }
 
-function Evidence({ quote, reveal }) {
+function Evidence({ item, reveal }) {
   return <div className="evidence">
-    <blockquote className="mb-2 whitespace-pre-wrap">{quote}</blockquote>
-    <button className="report-link" onClick={() => reveal(quote)}>View in transcript <ArrowDown size={14}/></button>
+    <blockquote className="mb-2 whitespace-pre-wrap">{item.evidence}</blockquote>
+    <button className="report-link" onClick={() => reveal(item)}>View in transcript <ArrowDown size={14}/></button>
   </div>
 }
 
 function Decision({ item, reveal }) {
   const [open, setOpen] = useState(false)
   return <li className="flex gap-3">
-    <CircleCheck size={17} className="mt-1 shrink-0 text-emerald-600"/>
+    {item.evidenceVerified
+      ? <CircleCheck size={17} className="mt-1 shrink-0 text-emerald-600"/>
+      : <CircleAlert size={17} className="mt-1 shrink-0 text-amber-600"/>}
     <div className="min-w-0">
       <p className="mb-1 font-medium">{item.decision}</p>
-      <EvidenceButton open={open} toggle={() => setOpen(!open)}/>
-      {open && <Evidence quote={item.evidence} reveal={reveal}/>}
+      <EvidenceButton item={item} open={open} toggle={() => setOpen(!open)}/>
+      {open && <Evidence item={item} reveal={reveal}/>}
     </div>
   </li>
 }
@@ -46,10 +53,10 @@ function ActionRow({ item, reveal }) {
       <td className="font-medium">{item.task}</td>
       <td data-label="Assignee">{item.assignee ?? <span className="muted">Unassigned</span>}</td>
       <td data-label="Deadline">{item.deadline ?? <span className="muted">Not specified</span>}</td>
-      <td><EvidenceButton open={open} toggle={() => setOpen(!open)}/></td>
+      <td><EvidenceButton item={item} open={open} toggle={() => setOpen(!open)}/></td>
     </tr>
     {open && <tr><td colSpan={4} className="quote-cell">
-      <Evidence quote={item.evidence} reveal={reveal}/>
+      <Evidence item={item} reveal={reveal}/>
     </td></tr>}
   </tbody>
 }
@@ -57,7 +64,7 @@ function ActionRow({ item, reveal }) {
 function OriginalTranscript({ text, selection }) {
   const [open, setOpen] = useState(false)
   const highlight = useRef(null)
-  const start = selection ? text.indexOf(selection.quote) : -1
+  const { start, end } = selection ?? {}
 
   useEffect(() => {
     if (selection) setOpen(true)
@@ -76,15 +83,28 @@ function OriginalTranscript({ text, selection }) {
       <ChevronDown size={18} className={`ml-auto ${open ? 'rotate-180' : ''}`}/>
     </button></h3>
     {open && <div className="max-h-[55vh] overflow-auto whitespace-pre-wrap border-t p-5 leading-7 sm:p-7">
-      {start < 0 ? text : <>{text.slice(0, start)}<mark ref={highlight} tabIndex={-1}
-        className="rounded bg-amber-200 text-slate-950">{selection.quote}</mark>{text.slice(start + selection.quote.length)}</>}
+      {!selection ? text : <>{text.slice(0, start)}<mark ref={highlight} tabIndex={-1}
+        className="rounded bg-amber-200 text-slate-950">{text.slice(start, end)}</mark>{text.slice(end)}</>}
     </div>}
   </section>
 }
 
 export default function Results({ result, onBack, onNew }) {
   const { meetingTitle, transcript, wordCount, characterCount, analysis } = result
-  const { summary, decisions, actionItems, openQuestions } = analysis
+  // Require the server verdict and independently confirm its original offsets.
+  function checkRange(item) {
+    const { start, end } = item.evidenceRange ?? {}
+    const verified = item.evidenceVerified === true &&
+      Number.isInteger(start) && Number.isInteger(end) &&
+      start >= 0 && end > start && end <= transcript.length &&
+      transcript.slice(start, end) === item.evidence
+    return { ...item, evidenceVerified: verified }
+  }
+
+  const { summary, openQuestions } = analysis
+  const decisions = analysis.decisions.map(checkRange)
+  const actionItems = analysis.actionItems.map(checkRange)
+  const hasUnverified = [...decisions, ...actionItems].some(item => !item.evidenceVerified)
   const [selection, setSelection] = useState(null)
   const title = useRef(null)
 
@@ -93,8 +113,8 @@ export default function Results({ result, onBack, onNew }) {
     title.current.focus({ preventScroll: true })
   }, [])
 
-  function reveal(quote) {
-    setSelection({ quote })
+  function reveal(item) {
+    setSelection({ ...item.evidenceRange })
   }
 
   return <main className="report mx-auto max-w-[980px] space-y-5 px-4 py-7 text-sm leading-6 sm:px-8 sm:py-10">
@@ -116,6 +136,9 @@ export default function Results({ result, onBack, onNew }) {
       <Heading icon={Sparkles} title="Meeting Summary"/>
       <p className="mt-4 whitespace-pre-wrap text-[15px] leading-7">{summary}</p>
     </section>
+    {hasUnverified && <p role="status" className="muted rounded-lg border border-amber-500/40 px-4 py-3">
+      Some items lack a matching transcript quote. Check items marked “Evidence unverified” against the original transcript.
+    </p>}
     <div className="card overflow-hidden rounded-2xl border">
       <section className="p-5 sm:p-7">
         <Heading icon={CircleCheck} title="Key Decisions" count={decisions.length} tone="green"/>

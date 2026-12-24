@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
-import { responseSchema, validateAnalysis } from './analysisSchema.js'
+import { responseSchema, parseAnalysis, verifyEvidence } from './analysisSchema.js'
 
 const model = 'gemini-3.5-flash-lite'
 const instructions = `
@@ -11,6 +11,8 @@ Include only explicitly agreed decisions, never mere suggestions.
 Include only committed tasks or explicit assignments, never tentative discussions.
 For each decision and task copy one contiguous, verbatim supporting excerpt as
 evidence, preserving punctuation, capitalization, spacing and newlines.
+Never paraphrase, correct, translate, join separate passages, add ellipses,
+or wrap a quote in extra quotation marks. Copy directly from the transcript.
 Include enough context to establish the agreement or commitment.
 Use JSON null for each missing assignee or deadline. Never guess who "I" is.
 Keep deadlines in the original wording, including relative dates like next Friday.
@@ -42,38 +44,56 @@ function providerError(error, signal) {
   return new AnalysisError(502, 'Gemini request failed. Please try again later.')
 }
 
+// Only malformed output gets another attempt. Never log model text, errors,
+// schema paths or input values, even when the response cannot be parsed.
+export async function requestAnalysis(transcript, generate) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const response = await generate(attempt)
+    const reason = response.candidates?.[0]?.finishReason
+    if (reason !== 'STOP') {
+      const failure = reason === 'MAX_TOKENS' ? 'output_limit' : 'incomplete'
+      console.warn(JSON.stringify({ event: 'analysis_validation', failure, attempt }))
+      throw new AnalysisError(502, 'Gemini did not return a complete analysis. No partial results were used.')
+    }
+
+    const { analysis, failure, issueCount } = parseAnalysis(response.text)
+    if (analysis) return verifyEvidence(analysis, transcript)
+
+    console.warn(JSON.stringify({ event: 'analysis_validation', failure, issueCount, attempt, retry: attempt === 1 }))
+  }
+  throw new AnalysisError(502, 'Gemini returned an invalid analysis format twice. Please retry.')
+}
+
 export async function analyzeTranscript(transcript) {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
   if (!apiKey) throw new AnalysisError(503, 'Gemini is not configured on the server.')
 
+  // Both attempts share one deadline within the frontend's 30-second timeout.
   const signal = AbortSignal.timeout(25000)
-  let response
-  try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      vertexai: false,
-      httpOptions: { timeout: 25000, retryOptions: { attempts: 1 } },
-    })
-    response = await ai.models.generateContent({
-      model,
-      contents: transcript,
-      config: {
-        systemInstruction: instructions,
-        responseMimeType: 'application/json',
-        responseJsonSchema: responseSchema,
-        abortSignal: signal,
-      },
-    })
-  } catch (error) {
-    throw providerError(error, signal)
-  }
-
-  if (response.candidates?.[0]?.finishReason !== 'STOP') {
-    throw new AnalysisError(502, 'Gemini did not return a complete analysis. No partial results were used.')
-  }
-  try {
-    return validateAnalysis(response.text, transcript)
-  } catch {
-    throw new AnalysisError(502, 'The analysis format or supporting quotes could not be verified. Please retry.')
-  }
+  const ai = new GoogleGenAI({
+    apiKey,
+    vertexai: false,
+    httpOptions: { timeout: 25000, retryOptions: { attempts: 1 } },
+  })
+  return requestAnalysis(transcript, async attempt => {
+    try {
+      const reminder = attempt === 2
+        ? '\nReturn one JSON object matching the schema exactly. Include all fields. No markdown or extra keys.'
+        : ''
+      return await ai.models.generateContent({
+        model,
+        contents: transcript,
+        config: {
+          systemInstruction: instructions + reminder,
+          responseMimeType: 'application/json',
+          responseJsonSchema: responseSchema,
+          abortSignal: signal,
+        },
+      })
+    } catch (error) {
+      const safe = providerError(error, signal)
+      console.warn(JSON.stringify({ event: 'analysis_provider_error', status: safe.status, attempt }))
+      throw safe
+    }
+  })
 }
