@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Sparkles } from 'lucide-react'
 
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000'
-
 async function sendTranscript(meetingTitle, transcript, signal) {
-  const response = await fetch(`${apiUrl}/api/analyze`, {
+  const response = await fetch('/api/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ meetingTitle, transcript }),
