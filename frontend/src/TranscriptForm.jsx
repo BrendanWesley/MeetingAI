@@ -17,7 +17,8 @@ function TranscriptEditor({ text, onChange }) {
   </div>
 }
 
-export default function TranscriptForm() {
+export default function TranscriptForm({ onResult }) {
+  const [sending, setSending] = useState(false)
   const [meetingTitle, setMeetingTitle] = useState('')
   const [paste, setPaste] = useState(false)
   const [pasted, setPasted] = useState('')
@@ -51,6 +52,7 @@ export default function TranscriptForm() {
   }
 
   return <section className="card rounded-2xl border p-4 text-sm sm:p-8">
+    <div inert={sending} className={sending ? "opacity-60 pointer-events-none" : ""}>
     <label className="block font-semibold">Meeting title <span className="muted font-normal">(optional)</span>
       <input value={meetingTitle} onChange={event => setMeetingTitle(event.target.value)}
         className="mt-2.5 block h-11 w-full rounded-lg border px-3.5 font-normal" placeholder="Enter meeting title"/>
@@ -62,6 +64,7 @@ export default function TranscriptForm() {
     {!paste && <Upload file={file} loading={loading} error={error} onSelect={selectFile}/>}
     {(paste || (file && !loading)) &&
       <TranscriptEditor text={transcript} onChange={paste ? setPasted : setUploaded}/>}
-    <AnalyzeButton key={paste ? 'paste' : 'upload'} meetingTitle={meetingTitle} transcript={transcript}/>
+    </div>
+    <AnalyzeButton sending={sending} setSending={setSending} onResult={onResult} key={paste ? 'paste' : 'upload'} meetingTitle={meetingTitle} transcript={transcript}/>
   </section>
 }

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { Moon, Sun, UserRound, Menu, PanelLeft, Plus, LayoutDashboard, History, SquareCheckBig, Settings, X } from 'lucide-react'
+import Results from './Results'
 import TranscriptForm from './TranscriptForm'
 import '@fontsource-variable/inter'
 import './style.css'
@@ -35,9 +36,18 @@ function App() {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(0)
 
+  const [result, setResult] = useState(null)
+
+  function newMeeting() {
+    setDraft(value => value + 1)
+    setResult(null)
+    setOpen(false)
+    window.scrollTo(0, 0)
+  }
+
   return <div className={`flex min-h-dvh ${dark ? 'dark' : ''}`}>
     <Sidebar collapsed={collapsed} mobileOpen={open} close={() => setOpen(false)}
-      newMeeting={() => { setDraft(draft + 1); setOpen(false) }} />
+      newMeeting={newMeeting} />
     <div className="min-w-0 flex-1">
       <header className="flex h-17 items-center gap-4 border-b px-4 md:px-8">
         <button className="icon md:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu/></button>
@@ -48,10 +58,11 @@ function App() {
         </button>
         <div className="active grid size-9 place-items-center rounded-full"><UserRound size={19} aria-label="Profile"/></div>
       </header>
-      <main className="mx-auto max-w-[784px] px-4 pb-10 pt-[clamp(36px,9vh,110px)] sm:px-8">
+      {result && <Results result={result} onBack={() => setResult(null)} onNew={newMeeting}/>}
+      <main hidden={Boolean(result)} className="mx-auto max-w-[784px] px-4 pb-10 pt-[clamp(36px,9vh,110px)] sm:px-8">
         <h2 className="text-center text-[29px] font-bold tracking-[-0.045em] sm:text-4xl">Analyze your meeting</h2>
         <p className="muted mt-3 mb-8 text-center text-sm sm:text-base">Turn meeting transcripts into clear decisions and actionable tasks.</p>
-        <TranscriptForm key={draft}/>
+        <TranscriptForm key={draft} onResult={setResult}/>
       </main>
     </div>
   </div>
