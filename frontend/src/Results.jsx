@@ -3,6 +3,7 @@ import {
   CircleAlert, ArrowLeft, ArrowDown, Plus, Sparkles, CircleCheck, ListChecks,
   CircleHelp, FileText, ChevronDown, Quote,
 } from 'lucide-react'
+import SaveMeeting from './SaveMeeting'
 import './results.css'
 
 function Heading({ icon: Icon, title, count, tone = 'active' }) {
@@ -89,7 +90,7 @@ function OriginalTranscript({ text, selection }) {
   </section>
 }
 
-export default function Results({ result, onBack, onNew }) {
+export default function Results({ result, onBack, onNew, onSaved, fromHistory = false }) {
   const { meetingTitle, transcript, wordCount, characterCount, analysis } = result
   // Require the server verdict and independently confirm its original offsets.
   function checkRange(item) {
@@ -120,7 +121,7 @@ export default function Results({ result, onBack, onNew }) {
   return <main className="report mx-auto max-w-[980px] space-y-5 px-4 py-7 text-sm leading-6 sm:px-8 sm:py-10">
     <div className="flex items-center justify-between gap-2">
       <button className="muted flex items-center gap-1.5 text-[13px] font-medium hover:underline" onClick={onBack}>
-        <ArrowLeft size={16}/> Back to Transcript
+        <ArrowLeft size={16}/> {fromHistory ? 'Back to Meeting History' : 'Back to Transcript'}
       </button>
       <button className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[13px] font-semibold text-white hover:bg-indigo-700" onClick={onNew}>
         <Plus size={16}/> New Meeting
@@ -132,6 +133,7 @@ export default function Results({ result, onBack, onNew }) {
       </h2>
       <p className="muted mt-2">{wordCount.toLocaleString()} words · {characterCount.toLocaleString()} characters</p>
     </div>
+    {onSaved && <SaveMeeting result={result} onSaved={onSaved}/>}
     <section className="card rounded-2xl border p-5 sm:p-7">
       <Heading icon={Sparkles} title="Meeting Summary"/>
       <p className="mt-4 whitespace-pre-wrap text-[15px] leading-7">{summary}</p>

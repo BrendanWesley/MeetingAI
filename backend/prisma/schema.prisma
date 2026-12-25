@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["meetingai"]
+}
+
+enum SourceType {
+  PASTE
+  TXT
+  PDF
+  DOCX
+
+  @@schema("meetingai")
+}
+
+model Meeting {
+  id               String      @id @default(uuid()) @db.Uuid
+  title            String      @db.VarChar(300)
+  meetingDate      DateTime?   @db.Date
+  sourceType       SourceType
+  originalFileName String?     @db.VarChar(512)
+  wordCount        Int
+  characterCount   Int
+  createdAt        DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @db.Timestamptz(3)
+  transcript       Transcript?
+  analysis         AiAnalysis?
+
+  @@index([createdAt, id])
+  @@schema("meetingai")
+}
+
+model Transcript {
+  id        String   @id @default(uuid()) @db.Uuid
+  meetingId String   @unique @db.Uuid
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@schema("meetingai")
+}
+
+model AiAnalysis {
+  id            String         @id @default(uuid()) @db.Uuid
+  meetingId     String         @unique @db.Uuid
+  meeting       Meeting        @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  summary       String
+  modelName     String
+  promptVersion String
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  decisions     Decision[]
+  actionItems   ActionItem[]
+  openQuestions OpenQuestion[]
+
+  @@schema("meetingai")
+}
+
+model Decision {
+  id               String     @id @default(uuid()) @db.Uuid
+  analysisId       String     @db.Uuid
+  analysis         AiAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  position         Int
+  decisionText     String
+  evidence         String?
+  evidenceVerified Boolean    @default(false)
+  evidenceRange    Json?
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([analysisId, position])
+  @@schema("meetingai")
+}
+
+model ActionItem {
+  id               String     @id @default(uuid()) @db.Uuid
+  analysisId       String     @db.Uuid
+  analysis         AiAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  position         Int
+  task             String
+  assignee         String?
+  deadline         String?
+  evidence         String?
+  evidenceVerified Boolean    @default(false)
+  evidenceRange    Json?
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([analysisId, position])
+  @@schema("meetingai")
+}
+
+model OpenQuestion {
+  id         String     @id @default(uuid()) @db.Uuid
+  analysisId String     @db.Uuid
+  analysis   AiAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  position   Int
+  question   String
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([analysisId, position])
+  @@schema("meetingai")
+}

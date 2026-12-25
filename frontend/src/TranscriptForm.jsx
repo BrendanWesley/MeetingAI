@@ -65,6 +65,10 @@ export default function TranscriptForm({ onResult }) {
     {(paste || (file && !loading)) &&
       <TranscriptEditor text={transcript} onChange={paste ? setPasted : setUploaded}/>}
     </div>
-    <AnalyzeButton sending={sending} setSending={setSending} onResult={onResult} key={paste ? 'paste' : 'upload'} meetingTitle={meetingTitle} transcript={transcript}/>
+    <AnalyzeButton sending={sending} setSending={setSending} onResult={result => onResult({
+      ...result,
+      sourceType: paste ? 'PASTE' : file.name.split('.').pop().toUpperCase(),
+      originalFileName: paste ? null : file.name,
+    })} key={paste ? 'paste' : 'upload'} meetingTitle={meetingTitle} transcript={transcript}/>
   </section>
 }

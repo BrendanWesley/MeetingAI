@@ -18,6 +18,25 @@ if (process.env.RENDER === 'true') app.set('trust proxy', 1)
 
 app.use('/api/analyze', analyzeRoutes)
 app.use('/api/health', healthRoutes)
+// This is a local-only development feature. Never mount storage on Render.
+const historyEnabled = process.env.NODE_ENV === 'development' &&
+  process.env.ENABLE_MEETING_HISTORY === 'true' && !process.env.RENDER
+app.get('/api/features', (req, res) => res.json({ meetingHistory: historyEnabled }))
+
+if (historyEnabled) {
+  const { default: meetings } = await import('./routes/meetings.js')
+  app.use('/api/meetings', (req, res, next) => {
+    const loopback = ['127.0.0.1', '::1'].includes(req.socket.remoteAddress)
+    const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.get('host'))
+    const origin = req.get('origin')
+    const sameOrigin = !origin || origin === 'http://' + req.get('host')
+    if (!loopback || !localHost || !sameOrigin || req.get('x-forwarded-for') ||
+        req.get('x-meetingai') !== 'local') return res.sendStatus(403)
+    res.set('Cache-Control', 'no-store')
+    next()
+  }, meetings)
+}
+
 app.use('/api', (req, res) => {
   res.status(404).json({ success: false, message: 'API route not found.' })
 })
